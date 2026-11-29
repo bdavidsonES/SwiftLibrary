@@ -35,7 +35,8 @@ func headerColor(for collectionKey: String) -> Color {
     case "HB": return Color(red: 103.0 / 255.0, green: 168.0 / 255.0, blue: 241.0 / 255.0, opacity: 0.9)
     case "DG", "BG": return Color(red: 143.0 / 255.0, green: 188.0 / 255.0, blue: 143.0 / 255.0, opacity: 0.9)
     case "BB": return Color(red: 176.0 / 255.0, green: 135.0 / 255.0, blue: 243.0 / 255.0, opacity: 0.9)
-    default: return adaptiveCardBackground.opacity(0.8)
+    // "Other" (and any unknown collection): pale translucent green.
+    default: return Color(red: 144.0 / 255.0, green: 238.0 / 255.0, blue: 144.0 / 255.0, opacity: 0.4)
     }
 }
 
@@ -136,18 +137,40 @@ struct Backdrop<Content: View>: View {
 }
 
 /// Text field bound to an optional Int (number pad on iOS).
+/// With `withStepper`, input is digit-only and up/down arrows are shown;
+/// the field may still be left blank (nil).
 struct OptionalIntField: View {
     let label: String
     @Binding var value: Int?
+    var withStepper: Bool = false
+    var maxWidth: CGFloat? = nil
 
     var body: some View {
-        TextField(label, text: Binding(
-            get: { value.map { String($0) } ?? "" },
-            set: { value = Int($0.trimmingCharacters(in: .whitespaces)) }
-        ))
-        #if os(iOS)
-        .keyboardType(.numberPad)
-        #endif
+        HStack(spacing: 4) {
+            TextField(label, text: Binding(
+                get: { value.map { String($0) } ?? "" },
+                set: { new in
+                    if withStepper {
+                        value = Int(new.filter { $0.isASCII && $0.isNumber })
+                    } else {
+                        value = Int(new.trimmingCharacters(in: .whitespaces))
+                    }
+                }
+            ))
+            .frame(maxWidth: .infinity)
+            #if os(iOS)
+            .keyboardType(.numberPad)
+            #endif
+            if withStepper {
+                Stepper("", onIncrement: {
+                    value = (value ?? 0) + 1
+                }, onDecrement: {
+                    value = (value ?? 1) - 1
+                })
+                .labelsHidden()
+            }
+        }
+        .frame(maxWidth: maxWidth ?? .infinity)
     }
 }
 
@@ -161,6 +184,57 @@ struct InfoRow: View {
             Text(label)
                 .foregroundStyle(.secondary)
             Text(value)
+        }
+    }
+}
+
+/// HStack-like layout where subviews with weight > 0 share the leftover width
+/// proportionally to their weights; weight-0 subviews keep their ideal width.
+/// `weights` must have one entry per subview, in order.
+struct WeightedHStack: Layout {
+    var spacing: CGFloat = 12
+    var weights: [CGFloat]
+
+    private func weight(of subviews: Subviews, _ i: Int) -> CGFloat {
+        weights.indices.contains(i) ? max(0, weights[i]) : 0
+    }
+
+    private func columnWidths(_ width: CGFloat, subviews: Subviews) -> [CGFloat] {
+        var fixed: CGFloat = 0
+        var totalWeight: CGFloat = 0
+        for (i, sub) in subviews.enumerated() {
+            if weight(of: subviews, i) > 0 {
+                totalWeight += weight(of: subviews, i)
+            } else {
+                fixed += sub.sizeThatFits(.unspecified).width
+            }
+        }
+        let gaps = spacing * CGFloat(subviews.count - 1)
+        let flexible = max(0, width - fixed - gaps)
+        return subviews.enumerated().map { i, sub in
+            weight(of: subviews, i) > 0
+                ? flexible * weight(of: subviews, i) / max(totalWeight, 1)
+                : sub.sizeThatFits(.unspecified).width
+        }
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? 0
+        let widths = columnWidths(width, subviews: subviews)
+        var height: CGFloat = 0
+        for (i, sub) in subviews.enumerated() {
+            height = max(height, sub.sizeThatFits(.init(width: widths[i], height: proposal.height)).height)
+        }
+        return CGSize(width: width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let widths = columnWidths(bounds.width, subviews: subviews)
+        var x = bounds.minX
+        for (i, sub) in subviews.enumerated() {
+            sub.place(at: CGPoint(x: x, y: bounds.minY),
+                      proposal: ProposedViewSize(width: widths[i], height: bounds.height))
+            x += widths[i] + spacing
         }
     }
 }

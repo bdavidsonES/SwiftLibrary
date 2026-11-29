@@ -29,13 +29,6 @@ struct EditBookView: View {
     private var store: LibraryStore { model.store }
     private var router: AppRouter { model.router }
 
-    private var bannerText: String {
-        let name = store.currentCollectionMetadata?.CollectionName ?? collection
-        return isAddingNewBook
-            ? "Add a new book to the \(name) collection"
-            : "Editing the \(name) collection"
-    }
-
     private var conditions: [String] {
         store.libraryMetadata?.conditions ?? []
     }
@@ -58,8 +51,7 @@ struct EditBookView: View {
 
     var body: some View {
         ScrollView {
-            Form {
-                Text(bannerText).font(.title2)
+            VStack(alignment: .leading, spacing: 16) {
                 identitySection
                 titleSection
                 datesSection
@@ -92,22 +84,42 @@ struct EditBookView: View {
 
     // MARK: - Form sections
 
+    /// Fixed-width, right-aligned label column shared by every row, so the
+    /// form reads as a two-column table: labels on the left, fields on the right.
+    private let labelColumnWidth: CGFloat = 150
+
+    private func formRow<Content: View>(_ label: String, @ViewBuilder content: () -> Content) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Text(label)
+                .frame(width: labelColumnWidth, alignment: .trailing)
+            content()
+        }
+    }
+
     private var identitySection: some View {
-        Section("Identity") {
-            Text("Database ID: \(databaseSortKey())")
-            OptionalIntField(label: "Series Number", value: $book.SeriesNumber)
-                .onChange(of: book.SeriesNumber) { _, _ in
-                    guard didLoad else { return }
-                    setNextCopyNumber()
-                    refreshBookMetadata()
-                }
-            OptionalIntField(label: "Copy", value: $book.BookCopy)
-            TextField("ISBN", text: $book.Isbn)
+        VStack(alignment: .leading, spacing: 8) {
+            formRow("Database ID") {
+                Text(String(databaseSortKey()))
+            }
+            formRow("Series Number") {
+                OptionalIntField(label: "", value: $book.SeriesNumber, withStepper: true, maxWidth: 120)
+                    .onChange(of: book.SeriesNumber) { _, _ in
+                        guard didLoad else { return }
+                        setNextCopyNumber()
+                        refreshBookMetadata()
+                    }
+            }
+            formRow("Copy") {
+                OptionalIntField(label: "", value: $book.BookCopy, withStepper: true, maxWidth: 120)
+            }
+            formRow("ISBN") {
+                TextField("", text: $book.Isbn)
+            }
         }
     }
 
     private var titleSection: some View {
-        Section("Title") {
+        VStack(alignment: .leading, spacing: 4) {
             Text(bookMetadata.Title ?? "")
                 .font(.headline)
             if let version = book.Version {
@@ -115,130 +127,173 @@ struct EditBookView: View {
             }
             if let coll = store.currentCollectionMetadata,
                let start = coll.StartingYear, let end = coll.EndingYear {
-                Text("Series ran from \(start) to \(end)")
-            }
-            HStack(spacing: 8) {
-                if store.isOriginalStory(book, bookMetadata) {
-                    BadgeView(text: "O", color: .indigo)
-                }
-                if store.isFirstEdition(book, bookMetadata) {
-                    BadgeView(text: "F", color: .purple)
-                }
+                Text("Series ran from \(String(start)) to \(String(end))")
             }
         }
     }
 
     private var datesSection: some View {
-        Section("Dates") {
-            Picker("Copyright", selection: Binding(
-                get: { book.Version },
-                set: { book.Version = $0 }
-            )) {
-                ForEach(bookMetadata.Versions, id: \.Copyright) { version in
-                    Text(version.Copyright.map { String($0) } ?? "").tag(version.Copyright)
+        VStack(alignment: .leading, spacing: 8) {
+            formRow("Copyright") {
+                HStack(spacing: 8) {
+                    Picker("", selection: Binding(
+                        get: { book.Version },
+                        set: { book.Version = $0 }
+                    )) {
+                        ForEach(bookMetadata.Versions, id: \.Copyright) { version in
+                            Text(version.Copyright.map { String($0) } ?? "").tag(version.Copyright)
+                        }
+                    }
+                    .onChange(of: book.Version) { _, _ in
+                        guard didLoad else { return }
+                        setNextCopyNumber()
+                        refreshBookMetadata()
+                        _ = databaseSortKey()
+                    }
+                    if store.isOriginalStory(book, bookMetadata) {
+                        BadgeView(text: "O", color: .indigo)
+                    }
+                    if store.isFirstEdition(book, bookMetadata) {
+                        BadgeView(text: "F", color: .purple)
+                    }
                 }
             }
-            .onChange(of: book.Version) { _, _ in
-                guard didLoad else { return }
-                setNextCopyNumber()
-                refreshBookMetadata()
-                _ = databaseSortKey()
+            formRow("Printed") {
+                OptionalIntField(label: "", value: $book.PrintYear, withStepper: true, maxWidth: 120)
             }
-            OptionalIntField(label: "Printed", value: $book.PrintYear)
-            TextField("Print Run", text: Binding(
-                get: { book.PrintRun ?? "" },
-                set: { book.PrintRun = $0.isEmpty ? nil : $0 }
-            ))
-            Toggle("Override Print Date", isOn: $book.OverridePrintDate)
-            Toggle("First Revised Edition", isOn: $book.FirstRevisedEdition)
+            formRow("Print Run") {
+                TextField("", text: Binding(
+                    get: { book.PrintRun ?? "" },
+                    set: { book.PrintRun = $0.isEmpty ? nil : $0 }
+                ))
+            }
+            formRow("Override Print Date") {
+                Toggle("", isOn: $book.OverridePrintDate)
+            }
+            formRow("First Revised Edition") {
+                Toggle("", isOn: $book.FirstRevisedEdition)
+            }
         }
     }
 
     private var listsToSection: some View {
-        Section("Lists To") {
-            listToField("Lists To DJ Flap", value: $book.ListToFlap, metadata: listToFlapMetadata, which: .flap)
-            TextField("Flap List URL", text: $book.FlapPhotoUrl)
-            listToField("Lists To Inside", value: $book.ListToInside, metadata: listToInsideMetadata, which: .inside)
-            TextField("Inside List URL", text: $book.InsidePhotoUrl)
-            listToField("Lists To Back", value: $book.ListToBack, metadata: listToBackMetadata, which: .back)
-            TextField("Back List URL", text: $book.BackPhotoUrl)
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Lists To")
+                .font(.headline)
+                .foregroundStyle(.primary)
+            listToField("DJ Flap", value: $book.ListToFlap, metadata: listToFlapMetadata, which: .flap) {
+                TextField("", text: $book.FlapPhotoUrl, prompt: Text("Flap List URL"))
+                    .frame(maxWidth: .infinity)
+            }
+            listToField("Inside", value: $book.ListToInside, metadata: listToInsideMetadata, which: .inside) {
+                TextField("", text: $book.InsidePhotoUrl, prompt: Text("Inside List URL"))
+                    .frame(maxWidth: .infinity)
+            }
+            listToField("Back", value: $book.ListToBack, metadata: listToBackMetadata, which: .back) {
+                TextField("", text: $book.BackPhotoUrl, prompt: Text("Back List URL"))
+                    .frame(maxWidth: .infinity)
+            }
         }
     }
 
     private var coverSection: some View {
-        Section("Cover") {
-            Picker("Cover Color", selection: $book.CoverKey) {
-                ForEach(covers, id: \.Key) { cover in
-                    Text(cover.Cover ?? "").tag(cover.Key ?? "")
+        VStack(alignment: .leading, spacing: 8) {
+            formRow("Cover Color") {
+                Picker("", selection: $book.CoverKey) {
+                    ForEach(covers, id: \.Key) { cover in
+                        Text(cover.Cover ?? "").tag(cover.Key ?? "")
+                    }
                 }
             }
-            Picker("Cover Condition", selection: $book.CoverCondition) {
-                ForEach(conditions, id: \.self) { condition in
-                    Text(condition).tag(condition)
+            formRow("Cover Condition") {
+                Picker("", selection: $book.CoverCondition) {
+                    ForEach(conditions, id: \.self) { condition in
+                        Text(condition).tag(condition)
+                    }
                 }
             }
-            OptionalIntField(label: "Art Year", value: $book.DustJacketArtYear)
-            TextField("Cover URL", text: $book.CoverUrl)
+            formRow("Art Year") {
+                OptionalIntField(label: "", value: $book.DustJacketArtYear)
+            }
+            formRow("Cover URL") {
+                TextField("", text: $book.CoverUrl)
+            }
         }
     }
 
     private var physicalSection: some View {
-        Section("Physical") {
-            Picker("Endpaper", selection: $book.Endpaper) {
-                ForEach(endpapers, id: \.Key) { endpaper in
-                    Text(endpaper.Endpaper ?? "").tag(endpaper.Key ?? "")
+        VStack(alignment: .leading, spacing: 8) {
+            formRow("Endpaper") {
+                Picker("", selection: $book.Endpaper) {
+                    ForEach(endpapers, id: \.Key) { endpaper in
+                        Text(endpaper.Endpaper ?? "").tag(endpaper.Key ?? "")
+                    }
                 }
             }
-            Picker("Spine", selection: $book.Spine) {
-                ForEach(spines, id: \.Key) { spine in
-                    Text(spine.Spine ?? "").tag(spine.Key ?? "")
+            formRow("Spine") {
+                Picker("", selection: $book.Spine) {
+                    ForEach(spines, id: \.Key) { spine in
+                        Text(spine.Spine ?? "").tag(spine.Key ?? "")
+                    }
                 }
             }
-            Toggle("Has Dust Jacket", isOn: $book.HasDustJacket)
-            Picker("Dust Jacket Condition", selection: $book.DustJacketCondition) {
-                ForEach(conditions, id: \.self) { condition in
-                    Text(condition).tag(condition)
-                }
+            formRow("Has Dust Jacket") {
+                Toggle("", isOn: $book.HasDustJacket)
             }
-            .disabled(!book.HasDustJacket)
+            formRow("Dust Jacket Condition") {
+                Picker("", selection: $book.DustJacketCondition) {
+                    ForEach(conditions, id: \.self) { condition in
+                        Text(condition).tag(condition)
+                    }
+                }
+                .disabled(!book.HasDustJacket)
+            }
         }
     }
 
     private var contentsSection: some View {
-        Section("Contents") {
-            OptionalIntField(label: "Images", value: Binding(
-                get: { book.ImageCount },
-                set: { book.ImageCount = $0 ?? 1 }
-            ))
-            Picker("Image type", selection: $book.FrontispieceType) {
-                ForEach(frontispieceTypes, id: \.self) { type in
-                    Text(type).tag(type)
+        VStack(alignment: .leading, spacing: 8) {
+            formRow("Images") {
+                OptionalIntField(label: "", value: Binding(
+                    get: { book.ImageCount },
+                    set: { book.ImageCount = $0 ?? 1 }
+                ), withStepper: true, maxWidth: 120)
+            }
+            formRow("Image type") {
+                Picker("", selection: $book.FrontispieceType) {
+                    ForEach(frontispieceTypes, id: \.self) { type in
+                        Text(type).tag(type)
+                    }
                 }
             }
-            OptionalIntField(label: "Chapters", value: Binding(
-                get: { book.Chapters },
-                set: { book.Chapters = $0 ?? 0 }
-            ))
+            formRow("Chapters") {
+                OptionalIntField(label: "", value: Binding(
+                    get: { book.Chapters },
+                    set: { book.Chapters = $0 ?? 0 }
+                ), withStepper: true, maxWidth: 120)
+            }
         }
     }
 
     private var flagsSection: some View {
-        Section("Flags") {
-            Toggle("Replace", isOn: $book.ReplaceBook)
-            Toggle("Discard", isOn: $book.DiscardBook)
-            Toggle("On Order", isOn: $book.OnOrder)
+        VStack(alignment: .leading, spacing: 8) {
+            formRow("Replace") { Toggle("", isOn: $book.ReplaceBook) }
+            formRow("Discard") { Toggle("", isOn: $book.DiscardBook) }
+            formRow("On Order") { Toggle("", isOn: $book.OnOrder) }
         }
     }
 
     private var notesSection: some View {
-        Section("Notes") {
-            TextField("Notes", text: $book.Notes, axis: .vertical)
-                .lineLimit(3...8)
+        VStack(alignment: .leading, spacing: 8) {
+            formRow("Notes") {
+                TextField("", text: $book.Notes, axis: .vertical)
+                    .lineLimit(3...8)
+            }
         }
     }
 
     private var actionsSection: some View {
-        Section {
+        VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 16) {
                 Button(role: .destructive) {
                     showDeleteConfirm = true
@@ -249,10 +304,10 @@ struct EditBookView: View {
                 Spacer()
                 Button { cancel() } label: { Label("Cancel", systemImage: "xmark") }
                 Button { Task { await save(returnToBook: true) } } label: {
-                    Label("Save & book", systemImage: "bookmark.fill")
+                    Label("Save & View Book", systemImage: "bookmark.fill")
                 }
                 Button { Task { await save(returnToBook: false) } } label: {
-                    Label("Save & list", systemImage: "list.bullet")
+                    Label("Save & View List", systemImage: "list.bullet")
                 }
                 .disabled(isSaving)
             }
@@ -291,15 +346,20 @@ struct EditBookView: View {
         didLoad = true
     }
 
-    private func listToField(_ label: String, value: Binding<Int?>, metadata: BookMetadata, which: ListTo) -> some View {
-        VStack(alignment: .leading) {
-            OptionalIntField(label: label, value: value)
-                .onChange(of: value.wrappedValue) { _, newValue in
-                    guard didLoad else { return }
-                    getBookNameForIndex(newValue, which)
+    private func listToField<Trailing: View>(_ label: String, value: Binding<Int?>, metadata: BookMetadata, which: ListTo, @ViewBuilder trailing: () -> Trailing = { EmptyView() }) -> some View {
+        formRow(label) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 8) {
+                    OptionalIntField(label: "", value: value, withStepper: true, maxWidth: 120)
+                        .onChange(of: value.wrappedValue) { _, newValue in
+                            guard didLoad else { return }
+                            getBookNameForIndex(newValue, which)
+                        }
+                    trailing()
                 }
-            if let title = metadata.Title {
-                Text(title).font(.caption).foregroundStyle(.secondary)
+                if let title = metadata.Title {
+                    Text(title).font(.caption).foregroundStyle(.secondary)
+                }
             }
         }
     }

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg width="100%" height="100%" viewBox="0 0 512 512" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xml:space="preserve" xmlns:affinity="https://www.affinity.studio/" style="fill-rule:evenodd;clip-rule:evenodd;stroke-linejoin:round;stroke-miterlimit:2;">
+    <g id="Text">
+        <g transform="matrix(1,0,0,1.151515,5,-19.393939)">
+            <path d="M458,141L458,161C458,161 418.833,145 370,145C322.167,145 285,161 285,161L285,141C285,141 322.834,128 370.251,128C419.084,128 458,141 458,141Z" style="fill:rgb(86,107,48);"/>
+        </g>
+        <g transform="matrix(1,0,0,1.151515,5,45.939394)">
+            <path d="M458,141L458,161C458,161 418.833,145 370,145C322.167,145 285,161 285,161L285,141C285,141 322.834,128 370.251,128C419.084,128 458,141 458,141Z" style="fill:rgb(86,107,48);"/>
+        </g>
+        <g transform="matrix(1,0,0,1.151515,5,111.272727)">
+            <path d="M458,141L458,161C458,161 418.833,145 370,145C322.167,145 285,161 285,161L285,141C285,141 322.834,128 370.251,128C419.084,128 458,141 458,141Z" style="fill:rgb(86,107,48);"/>
+        </g>
+        <g transform="matrix(1,0,0,1.151515,5,176.606061)">
+            <path d="M458,141L458,161C458,161 418.833,145 370,145C322.167,145 285,161 285,161L285,141C285,141 322.834,128 370.251,128C419.084,128 458,141 458,141Z" style="fill:rgb(86,107,48);"/>
+        </g>
+    </g>
+</svg>

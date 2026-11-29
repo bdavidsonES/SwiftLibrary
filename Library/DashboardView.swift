@@ -158,6 +158,13 @@ struct DashboardView: View {
                     HStack(alignment: .center, spacing: 8) {
                         filterField
                             .frame(maxWidth: 240)
+                        if isOther {
+                            Toggle(isOn: $tagIsAnd) {
+                                Text(tagIsAnd ? "&" : "||")
+                            }
+                            .toggleStyle(.button)
+                            .frame(maxWidth: 80)
+                        }
                         if !isOther {
                             // Menu with a custom label: "Presets" sits 4pt from
                             // the current selection, 8pt from the filter box.
@@ -240,11 +247,6 @@ struct DashboardView: View {
 
     private var tagFilterSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Toggle(isOn: $tagIsAnd) {
-                Text(tagIsAnd ? "&" : "||")
-            }
-            .toggleStyle(.button)
-            .frame(maxWidth: 80)
             if let tags = store.libraryMetadata?.tags {
                 FlowLayout {
                     ForEach(tags) { tag in
@@ -274,34 +276,40 @@ struct DashboardView: View {
     /// dashboard (sticky). Columns line up with seriesRow/otherRow.
     private var tableHeader: some View {
         VStack(spacing: 0) {
-            HStack(alignment: .center, spacing: 12) {
-                Text("No.")
-                    .frame(width: 30, alignment: .leading)
+            Group {
                 if isOther {
-                    Text("Author")
-                        .frame(minWidth: 120, alignment: .leading)
-                    Text("Series")
-                    Text("Title")
-                    Spacer()
-                    Text("Pub")
-                        .frame(minWidth: 50, alignment: .trailing)
-                    Color.clear.frame(width: 30)          // notes column
-                    if model.auth.editMode {
-                        Color.clear.frame(width: 30)      // edit column
+                    // Other table: Author 30%, Series 30%, Title 40% of the
+                    // flexible width; No./Pub/icons fixed.
+                    WeightedHStack(spacing: 12, weights: otherColumnWeights) {
+                        Text("No.")
+                            .frame(width: 30, alignment: .leading)
+                        Text("Author")
+                        Text("Series")
+                        Text("Title")
+                        Text("Pub")
+                            .frame(width: 50, alignment: .trailing)
+                        Color.clear.frame(width: 30)          // notes column
+                        if model.auth.editMode {
+                            Color.clear.frame(width: 30)      // edit column
+                        }
                     }
                 } else {
-                    Text("Title")
-                        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-                    Text("Pub(Rev) | Printed")
-                        .frame(minWidth: 0, maxWidth: .infinity, alignment: .trailing)
-                    Image(systemName: "arrow.trianglehead.2.clockwise.rotate.90")  // replace book
-                        .frame(width: 30)
-                    Image(systemName: "trash.fill")      // discard book
-                        .frame(width: 30)
-                    Color.clear.frame(width: 30)          // notes column
-                    if model.auth.editMode {
-                        Image(systemName: "pencil")       // edit column
+                    HStack(alignment: .center, spacing: 12) {
+                        Text("No.")
+                            .frame(width: 30, alignment: .leading)
+                        Text("Title")
+                            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                        Text("Pub(Rev) | Printed")
+                            .frame(minWidth: 0, maxWidth: .infinity, alignment: .trailing)
+                        Image(systemName: "arrow.trianglehead.2.clockwise.rotate.90")  // replace book
                             .frame(width: 30)
+                        Image(systemName: "trash.fill")      // discard book
+                            .frame(width: 30)
+                        Color.clear.frame(width: 30)          // notes column
+                        if model.auth.editMode {
+                            Image(systemName: "pencil")       // edit column
+                                .frame(width: 30)
+                        }
                     }
                 }
             }
@@ -377,15 +385,20 @@ struct DashboardView: View {
         }
     }
 
+    /// Column weights for the Other table: No. and Pub/icons fixed (0),
+    /// Author 30%, Series 30%, Title 40% of the flexible width.
+    private var otherColumnWeights: [CGFloat] {
+        model.auth.editMode ? [0, 0.30, 0.30, 0.40, 0, 0, 0] : [0, 0.30, 0.30, 0.40, 0, 0]
+    }
+
     private func otherRow(_ book: Book) -> some View {
-        HStack(alignment: .top, spacing: 12) {
+        WeightedHStack(spacing: 12, weights: otherColumnWeights) {
             Text(book.SeriesNumber.map { String($0) } ?? "")
                 .frame(width: 30, alignment: .leading)
             Button { openOtherBook(book) } label: {
                 Text(store.authorsDisplay(book)).foregroundStyle(.primary)
             }
             .buttonStyle(.plain)
-            .frame(minWidth: 120, alignment: .leading)
             Button { openOtherBook(book) } label: {
                 Text(book.SeriesName).foregroundStyle(.primary)
             }
@@ -402,16 +415,24 @@ struct DashboardView: View {
                     Text(language(of: book)).foregroundStyle(.brown).font(.caption).help("Language")
                 }
             }
-            Spacer()
             Text(book.PrintYear.map { String($0) } ?? "")
-                .frame(minWidth: 50, alignment: .trailing)
-            if !book.Notes.isEmpty {
-                Button { showBookNote(book) } label: { Image(systemName: "doc.text") }
-                    .buttonStyle(.plain)
-            }
+                .frame(width: 50, alignment: .trailing)
+            // Fixed-width icon columns — always reserved, icon overlaid when present.
+            Color.clear
+                .frame(width: 30, height: 18)
+                .overlay(alignment: .center) {
+                    if !book.Notes.isEmpty {
+                        Button { showBookNote(book) } label: { Image(systemName: "doc.text") }
+                            .buttonStyle(.plain)
+                    }
+                }
             if model.auth.editMode {
-                Button { router.editOtherBook(book) } label: { Image(systemName: "pencil") }
-                    .buttonStyle(.plain)
+                Color.clear
+                    .frame(width: 30, height: 18)
+                    .overlay(alignment: .center) {
+                        Button { router.editOtherBook(book) } label: { Image(systemName: "pencil") }
+                            .buttonStyle(.plain)
+                    }
             }
         }
     }

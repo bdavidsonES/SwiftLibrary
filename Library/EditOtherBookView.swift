@@ -25,10 +25,6 @@ struct EditOtherBookView: View {
     private var store: LibraryStore { model.store }
     private var router: AppRouter { model.router }
 
-    private var bannerText: String {
-        isAddingNewBook ? "Add a new book to the library" : "Editing the library"
-    }
-
     private var sortedBookTags: [Tag] {
         store.sortBookTagIds(book.Tags)
     }
@@ -51,8 +47,7 @@ struct EditOtherBookView: View {
 
     var body: some View {
         ScrollView {
-            Form {
-                Text(bannerText).font(.title2)
+            VStack(alignment: .leading, spacing: 16) {
                 identitySection
                 titleSection
                 seriesSection
@@ -93,98 +88,135 @@ struct EditOtherBookView: View {
 
     // MARK: - Form sections
 
+    /// Fixed-width, right-aligned label column shared by every row, so all
+    /// labels (including "Author(s)") and all field left edges align.
+    private let labelColumnWidth: CGFloat = 150
+
+    private func formRow<Content: View>(_ label: String, @ViewBuilder content: () -> Content) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Text(label)
+                .frame(width: labelColumnWidth, alignment: .trailing)
+            content()
+        }
+    }
+
     private var identitySection: some View {
-        Section("Identity") {
-            OptionalIntField(label: "Database ID (1+ISBN)", value: $book.CopyrightYearPrintYearSeriesNumberCopy)
-            HStack {
-                TextField("ISBN", text: $book.Isbn)
-                Button {
-                    generateIdFromIsbn()
-                } label: {
-                    Image(systemName: "arrow.2.circlepath")
-                }
-                .disabled(book.Isbn.isEmpty)
+        VStack(alignment: .leading, spacing: 8) {
+            formRow("Database ID (1+ISBN)") {
+                OptionalIntField(label: "", value: $book.CopyrightYearPrintYearSeriesNumberCopy)
             }
-            TextField("Publisher", text: Binding(
-                get: { book.Publisher ?? "" },
-                set: { book.Publisher = $0.isEmpty ? nil : $0 }
-            ))
+            formRow("ISBN") {
+                HStack(spacing: 8) {
+                    TextField("", text: $book.Isbn)
+                    Button {
+                        generateIdFromIsbn()
+                    } label: {
+                        Image(systemName: "arrow.2.circlepath")
+                    }
+                    .disabled(book.Isbn.isEmpty)
+                }
+            }
+            formRow("Publisher") {
+                TextField("", text: Binding(
+                    get: { book.Publisher ?? "" },
+                    set: { book.Publisher = $0.isEmpty ? nil : $0 }
+                ))
+            }
         }
     }
 
     private var titleSection: some View {
-        Section("Title") {
-            TextField("Title", text: $book.Title)
+        VStack(alignment: .leading, spacing: 8) {
+            formRow("Title") {
+                TextField("", text: $book.Title)
+            }
         }
     }
 
     private var seriesSection: some View {
-        Section("Series") {
-            OptionalIntField(label: "Series Number", value: $book.SeriesNumber)
-            TextField("Series Name", text: $book.SeriesName)
+        VStack(alignment: .leading, spacing: 8) {
+            formRow("Series Number") {
+                OptionalIntField(label: "", value: $book.SeriesNumber, withStepper: true, maxWidth: 120)
+            }
+            formRow("Series Name") {
+                TextField("", text: $book.SeriesName)
+            }
         }
     }
 
     private var authorsSection: some View {
-        Section("Authors") {
-            HStack {
-                Text("Author(s)")
-                Spacer()
-                Button { book.Authors.append(Author()) } label: {
-                    Label("Add Author", systemImage: "plus.circle")
-                }
-            }
-            ForEach($book.Authors) { $author in
-                HStack(spacing: 8) {
-                    TextField("First Name", text: $author.First)
-                    TextField("Last Name", text: $author.Last)
-                    Button(role: .destructive) {
-                        if let index = book.Authors.firstIndex(where: { $0.id == author.id }) {
-                            book.Authors.remove(at: index)
+        VStack(alignment: .leading, spacing: 8) {
+            formRow("Author(s)") {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach($book.Authors) { $author in
+                        HStack(spacing: 8) {
+                            TextField("First Name", text: $author.First)
+                                .frame(maxWidth: 220)
+                            TextField("Last Name", text: $author.Last)
+                                .frame(maxWidth: 220)
+                            Button(role: .destructive) {
+                                if let index = book.Authors.firstIndex(where: { $0.id == author.id }) {
+                                    book.Authors.remove(at: index)
+                                }
+                            } label: {
+                                Image(systemName: "minus.circle")
+                            }
                         }
-                    } label: {
-                        Image(systemName: "minus.circle")
+                    }
+                    Button { book.Authors.append(Author()) } label: {
+                        Label("Add Author", systemImage: "plus.circle")
                     }
                 }
-                Divider()
             }
         }
     }
 
     private var publicationSection: some View {
-        Section("Publication") {
-            OptionalIntField(label: "Printed", value: $book.PrintYear)
-            Toggle("Hardback Edition", isOn: $book.isHardback)
+        VStack(alignment: .leading, spacing: 8) {
+            formRow("Printed") {
+                OptionalIntField(label: "", value: $book.PrintYear, withStepper: true, maxWidth: 120)
+            }
+            formRow("Hardback Edition") {
+                Toggle("", isOn: $book.isHardback)
+            }
         }
     }
 
     private var photosSection: some View {
-        Section("Photos") {
-            TextField("Cover URL", text: $book.CoverUrl)
+        VStack(alignment: .leading, spacing: 8) {
+            formRow("Cover URL") {
+                TextField("", text: $book.CoverUrl)
+            }
         }
     }
 
     private var conditionSection: some View {
-        Section("Condition") {
-            Toggle("Has Dust Jacket", isOn: $book.HasDustJacket)
-            Picker("Dust Jacket Condition", selection: $book.DustJacketCondition) {
-                ForEach(conditions, id: \.self) { condition in
-                    Text(condition).tag(condition)
-                }
+        VStack(alignment: .leading, spacing: 8) {
+            formRow("Has Dust Jacket") {
+                Toggle("", isOn: $book.HasDustJacket)
             }
-            .disabled(!book.HasDustJacket)
+            formRow("Dust Jacket Condition") {
+                Picker("", selection: $book.DustJacketCondition) {
+                    ForEach(conditions, id: \.self) { condition in
+                        Text(condition).tag(condition)
+                    }
+                }
+                .disabled(!book.HasDustJacket)
+            }
         }
     }
 
     private var notesSection: some View {
-        Section("Notes") {
-            TextField("Notes", text: $book.Notes, axis: .vertical)
-                .lineLimit(3...8)
+        VStack(alignment: .leading, spacing: 8) {
+            formRow("Notes") {
+                TextField("", text: $book.Notes, axis: .vertical)
+                    .lineLimit(3...8)
+            }
         }
     }
 
     private var tagsSection: some View {
-        Section("Tags") {
+        VStack(alignment: .leading, spacing: 8) {
             FlowLayout {
                 ForEach(masterTags) { tag in
                     Button {
@@ -208,7 +240,7 @@ struct EditOtherBookView: View {
     }
 
     private var actionsSection: some View {
-        Section {
+        VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 16) {
                 Button(role: .destructive) {
                     showDeleteConfirm = true
@@ -222,14 +254,14 @@ struct EditOtherBookView: View {
                     pendingReturnToBook = true
                     trySave(returnToBook: true)
                 } label: {
-                    Label("Save & book", systemImage: "bookmark.fill")
+                    Label("Save & View Book", systemImage: "bookmark.fill")
                 }
                 .disabled(formIsInvalid || isSaving)
                 Button {
                     pendingReturnToBook = false
                     trySave(returnToBook: false)
                 } label: {
-                    Label("Save & list", systemImage: "list.bullet")
+                    Label("Save & View List", systemImage: "list.bullet")
                 }
                 .disabled(formIsInvalid || isSaving)
             }
