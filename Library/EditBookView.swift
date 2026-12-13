@@ -102,7 +102,7 @@ struct EditBookView: View {
     private var identitySection: some View {
         VStack(alignment: .leading, spacing: 8) {
             formRow("Database ID") {
-                Text(String(databaseSortKey()))
+                Text(String(databaseSortKeyDisplay))
             }
             formRow("Series Number") {
                 OptionalIntField(label: "", value: $book.SeriesNumber, withStepper: true, maxWidth: 120)
@@ -431,6 +431,15 @@ struct EditBookView: View {
         } else {
             book.PrintYear = book.Version
         }
+    }
+
+    /// Pure (side-effect-free) sort key for display in the form.
+    private var databaseSortKeyDisplay: Int {
+        var series = String(book.SeriesNumber ?? 0)
+        if series.count == 1 { series = "0" + series }
+        var copy = String(book.BookCopy ?? 1)
+        if copy.count == 1 { copy = "0" + copy }
+        return Int("1" + series + copy + String(book.Version ?? 0)) ?? 0
     }
 
     /// DynamoDB SortKey: 1 + 2-digit series number + 2-digit copy number + copyright year.
