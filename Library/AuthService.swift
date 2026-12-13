@@ -338,9 +338,12 @@ private final class PresentationContextProvider: NSObject, ASWebAuthenticationPr
         return MainActor.assumeIsolated { NSApp.keyWindow ?? NSWindow() }
         #else
         return MainActor.assumeIsolated {
-            UIApplication.shared.connectedScenes
-                .compactMap { ($0 as? UIWindowScene)?.keyWindow }
-                .first ?? UIWindow()
+            guard let scene = UIApplication.shared.connectedScenes
+                .compactMap({ $0 as? UIWindowScene })
+                .first else {
+                fatalError("No UIWindowScene available for web auth presentation")
+            }
+            return scene.keyWindow ?? UIWindow(windowScene: scene)
         }
         #endif
     }
