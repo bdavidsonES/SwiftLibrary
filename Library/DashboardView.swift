@@ -24,6 +24,10 @@ struct DashboardView: View {
     @State private var noteToShow: String? = nil      // sheet: collection note
     @State private var noteBook: Book? = nil          // sheet: per-book note
     @State private var filterTask: Task<Void, Never>?
+    #if os(iOS)
+    /// On iPhone the filter area can be collapsed to give the list more room.
+    @State private var filterExpanded = true
+    #endif
 
     private var store: LibraryStore { model.store }
     private var router: AppRouter { model.router }
@@ -62,12 +66,11 @@ struct DashboardView: View {
                 // List is the top-level scroll container (a List nested inside a
                 // ScrollView collapses/misreports its height on macOS, which made
                 // the last row impossible to scroll fully into view).
-                List {
-                    Section {
-                        headerSection
-                            .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
-                            .listRowBackground(Color.clear)
-                    }
+                VStack(spacing: 0) {
+                    headerSection
+                        .padding(.horizontal, 16)
+                        .padding(.top, 8)
+                    List {
                     Section(header: tableHeader) {
                         ForEach(visibleBooks) { book in
                             Group {
@@ -89,6 +92,7 @@ struct DashboardView: View {
                     if !collectionKey.isEmpty {
                         await store.loadCollection(collectionKey)
                     }
+                }
                 }
             }
         }
@@ -119,7 +123,77 @@ struct DashboardView: View {
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .onChange(of: filterValue) { _, _ in debounceFilter() }
+        #if os(iOS)
+        .navigationTitle("Brian's Library")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar { iosToolbar }
+        #endif
     }
+
+    #if os(iOS)
+    /// Toolbar items for iOS nav bar.
+    @ToolbarContentBuilder
+    private var iosToolbar: some ToolbarContent {
+        ToolbarItem(placement: .topBarLeading) {
+            Button {
+                model.store.selectedCollection = model.router.rootCollection
+                model.router.showDashboard(model.router.rootCollection)
+            } label: {
+                Image(systemName: "book")
+                    .font(.system(size: 18, weight: .bold))
+            }
+        }
+        if let collections = store.libraryMetadata?.collections, !collections.isEmpty {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Button("Select a collection") {
+                        model.store.selectedCollection = ""
+                        model.router.showDashboard("")
+                    }
+                    .disabled(model.store.selectedCollection.isEmpty)
+                    ForEach(collections) { coll in
+                        Button(coll.CollectionName) {
+                            model.store.selectedCollection = coll.CollectionKey
+                            model.router.showDashboard(coll.CollectionKey)
+                        }
+                    }
+                } label: {
+                    Label(
+                        model.store.selectedCollection.isEmpty
+                            ? "Collection"
+                            : (collections.first { $0.CollectionKey == model.store.selectedCollection }?.CollectionName ?? "Collection"),
+                        systemImage: "folder"
+                    )
+                }
+            }
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+            Button {
+                model.auth.toggleEditing()
+            } label: {
+                Image(systemName: model.auth.editMode ? "pencil" : "pencil.slash")
+                    .font(.system(size: 18, weight: .bold))
+            }
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+            if model.auth.isAuthenticated {
+                Button {
+                    Task { await model.signOut() }
+                } label: {
+                    Image(systemName: "rectangle.portrait.and.arrow.right")
+                        .font(.system(size: 18, weight: .bold))
+                }
+            } else {
+                Button {
+                    Task { await model.signIn() }
+                } label: {
+                    Image(systemName: "rectangle.portrait.and.arrow.left")
+                        .font(.system(size: 18, weight: .bold))
+                }
+            }
+        }
+    }
+    #endif
 
     // MARK: - Filter field (shown in the header, left of the Presets picker)
 
@@ -165,6 +239,17 @@ struct DashboardView: View {
                             .toggleStyle(.button)
                             .frame(maxWidth: 80)
                         }
+                        #if os(iOS)
+                        if isOther {
+                            Button {
+                                withAnimation { filterExpanded.toggle() }
+                            } label: {
+                                Image(systemName: filterExpanded ? "chevron.up" : "chevron.down")
+                                    .font(.system(size: 14, weight: .bold))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        #endif
                         if !isOther {
                             // Menu with a custom label: "Presets" sits 4pt from
                             // the current selection, 8pt from the filter box.
@@ -182,9 +267,15 @@ struct DashboardView: View {
                             .onChange(of: preset) { _, _ in store.presetFilter = preset }
                         }
                     }
+                    #if os(iOS)
+                    if isOther && filterExpanded {
+                        tagFilterSection
+                    }
+                    #else
                     if isOther {
                         tagFilterSection
                     }
+                    #endif
                 }
                 Spacer()
                 if let coll = store.currentCollectionMetadata, !coll.Urls.isEmpty {
@@ -201,48 +292,75 @@ struct DashboardView: View {
             }
 
             if let coll = store.currentCollectionMetadata {
-                // Buttons bottom-aligned with the More button to save vertical space.
-                HStack(alignment: .bottom, spacing: 16) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        if !isOther {
-                            Text("Author:  \(coll.Author)").foregroundStyle(.secondary)
-                            if let start = coll.StartingYear, let end = coll.EndingYear {
-                                Text("Series ran from \(start) to \(end)").foregroundStyle(.secondary)
-                            }
-                            if let start = coll.StartingRevisionYear, let end = coll.EndingRevisionYear {
-                                Text("Original stories revised from \(start) to \(end).").foregroundStyle(.secondary)
-                            }
-                        }
-                        Text("\(store.booksInCurrentCollection.count) book\(store.booksInCurrentCollection.count == 1 ? "" : "s") in my collection \(visibleRowsText)")
-                            .foregroundStyle(.secondary)
-                        if isOther {
-                            Text("\(firstEditionCount) first editions").foregroundStyle(.secondary)
-                        } else {
-                            Text("\(originalStoryCount) original stories, \(firstEditionCount) first editions").foregroundStyle(.secondary)
-                        }
-                        if !coll.Note.isEmpty {
-                            Button("More") { showNote(coll.Note) }
-                        }
-                    }
-                    Spacer()
-                    HStack(spacing: 8) {
-                        if model.auth.editMode {
-                            Button {
-                                store.presetFilter = preset
-                                store.filterValue = filterValue
-                                router.addBook(collection: collectionKey)
-                            } label: { Label("Add", systemImage: "plus") }
-                        }
-                        if !isOther {
-                            Button("\(coll.TitleCount) titles") { showVolumes = false }
-                            Button("Missing") { showVolumes = true }
+                #if os(iOS)
+                // On iPhone stack text and buttons vertically to avoid overlap.
+                // Missing is pushed to the trailing edge via Spacer.
+                // When collapsed, hide this entire block.
+                if filterExpanded {
+                    VStack(alignment: .leading, spacing: 8) {
+                        headerInfoText(coll)
+                        HStack(spacing: 8) {
+                            headerActionButtons(coll, missingTrailing: true)
                         }
                     }
                 }
+                #else
+                // Buttons bottom-aligned with the More button to save vertical space.
+                HStack(alignment: .bottom, spacing: 16) {
+                    headerInfoText(coll)
+                    Spacer()
+                    HStack(spacing: 8) {
+                        headerActionButtons(coll)
+                    }
+                }
+                #endif
             }
         }
         .padding()
         .background(darkModeAdjusted(headerColor(for: collectionKey), colorScheme), in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    /// Info text block in the header (author, counts, More button).
+    private func headerInfoText(_ coll: CollectionMetadata) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if !isOther {
+                Text("Author:  \(coll.Author)").foregroundStyle(.secondary)
+                if let start = coll.StartingYear, let end = coll.EndingYear {
+                    Text("Series ran from \(start) to \(end)").foregroundStyle(.secondary)
+                }
+                if let start = coll.StartingRevisionYear, let end = coll.EndingRevisionYear {
+                    Text("Original stories revised from \(start) to \(end).").foregroundStyle(.secondary)
+                }
+            }
+            Text("\(store.booksInCurrentCollection.count) book\(store.booksInCurrentCollection.count == 1 ? "" : "s") in my collection \(visibleRowsText)")
+                .foregroundStyle(.secondary)
+            if isOther {
+                Text("\(firstEditionCount) first editions").foregroundStyle(.secondary)
+            } else {
+                Text("\(originalStoryCount) original stories, \(firstEditionCount) first editions").foregroundStyle(.secondary)
+            }
+            if !coll.Note.isEmpty {
+                Button("More") { showNote(coll.Note) }
+            }
+        }
+    }
+
+    /// Action buttons in the header (Add, titles count, Missing).
+    private func headerActionButtons(_ coll: CollectionMetadata, missingTrailing: Bool = false) -> some View {
+        Group {
+            if model.auth.editMode {
+                Button {
+                    store.presetFilter = preset
+                    store.filterValue = filterValue
+                    router.addBook(collection: collectionKey)
+                } label: { Label("Add", systemImage: "plus") }
+            }
+            if !isOther {
+                Button("\(coll.TitleCount) titles") { showVolumes = false }
+                if missingTrailing { Spacer() }
+                Button("Missing") { showVolumes = true }
+            }
+        }
     }
 
     private var tagFilterSection: some View {
@@ -322,11 +440,47 @@ struct DashboardView: View {
         .background(adaptiveCardBackground.opacity(0.95))
     }
 
+    /// Symbols shown after the title in series rows.
+    private func seriesSymbols(_ book: Book) -> some View {
+        Group {
+            if !book.CoverUrl.isEmpty { Image(systemName: "photo").foregroundStyle(.brown).help("Has cover photo") }
+            if book.HasDustJacket { Image(systemName: "book.closed").foregroundStyle(.brown).help("Has dust jacket") }
+            if book.OnOrder { Image(systemName: "cart").foregroundStyle(.brown).help("Ordered") }
+            if store.isOriginalStory(book, store.bookMetadata(for: book)) {
+                BadgeView(text: "O", color: .indigo).help("Original story")
+            }
+            if store.isFirstEdition(book, store.bookMetadata(for: book)) {
+                BadgeView(text: "F", color: .purple).help("First edition")
+            }
+        }
+    }
+
+    /// Symbols shown after the title in "other" rows.
+    private func otherSymbols(_ book: Book) -> some View {
+        Group {
+            if book.HasDustJacket { Image(systemName: "book.closed").foregroundStyle(.brown).help("Has dust jacket") }
+            if !book.isHardback { Image(systemName: "doc.plaintext").foregroundStyle(.brown).help("Paperback edition") }
+            if store.hasFirstEditionTag(book) { BadgeView(text: "F", color: .purple).help("First edition") }
+            Text(language(of: book)).foregroundStyle(.brown).font(.caption).help("Language")
+        }
+    }
+
     private func seriesRow(_ book: Book) -> some View {
         HStack(alignment: .top, spacing: 12) {
             Text(seriesNumberText(book))
                 .frame(width: 30, alignment: .leading)
             VStack(alignment: .leading, spacing: 2) {
+                #if os(iOS)
+                Button { openBook(book) } label: {
+                    Text(bookTitle(book))
+                        .foregroundStyle(.primary)
+                        .fontWeight(.medium)
+                }
+                .buttonStyle(.plain)
+                HStack(spacing: 8) {
+                    seriesSymbols(book)
+                }
+                #else
                 HStack(spacing: 8) {
                     Button { openBook(book) } label: {
                         Text(bookTitle(book))
@@ -334,16 +488,9 @@ struct DashboardView: View {
                             .fontWeight(.medium)
                     }
                     .buttonStyle(.plain)
-                    if !book.CoverUrl.isEmpty { Image(systemName: "photo").foregroundStyle(.brown).help("Has cover photo") }
-                    if book.HasDustJacket { Image(systemName: "book.closed").foregroundStyle(.brown).help("Has dust jacket") }
-                    if book.OnOrder { Image(systemName: "cart").foregroundStyle(.brown).help("Ordered") }
-                    if store.isOriginalStory(book, store.bookMetadata(for: book)) {
-                        BadgeView(text: "O", color: .indigo).help("Original story")
-                    }
-                    if store.isFirstEdition(book, store.bookMetadata(for: book)) {
-                        BadgeView(text: "F", color: .purple).help("First edition")
-                    }
+                    seriesSymbols(book)
                 }
+                #endif
             }
             // Title is the only flexible column; Col3 and the icon columns are
             // fixed width so every column starts at the same x in every row.
@@ -404,16 +551,23 @@ struct DashboardView: View {
             }
             .buttonStyle(.plain)
             VStack(alignment: .leading, spacing: 2) {
+                #if os(iOS)
+                Button { openOtherBook(book) } label: {
+                    Text(bookTitle(book)).foregroundStyle(.primary).fontWeight(.medium)
+                }
+                .buttonStyle(.plain)
+                HStack(spacing: 8) {
+                    otherSymbols(book)
+                }
+                #else
                 HStack(spacing: 8) {
                     Button { openOtherBook(book) } label: {
                         Text(bookTitle(book)).foregroundStyle(.primary).fontWeight(.medium)
                     }
                     .buttonStyle(.plain)
-                    if book.HasDustJacket { Image(systemName: "book.closed").foregroundStyle(.brown).help("Has dust jacket") }
-                    if !book.isHardback { Image(systemName: "doc.plaintext").foregroundStyle(.brown).help("Paperback edition") }
-                    if store.hasFirstEditionTag(book) { BadgeView(text: "F", color: .purple).help("First edition") }
-                    Text(language(of: book)).foregroundStyle(.brown).font(.caption).help("Language")
+                    otherSymbols(book)
                 }
+                #endif
             }
             Text(book.PrintYear.map { String($0) } ?? "")
                 .frame(width: 50, alignment: .trailing)

@@ -230,7 +230,8 @@ struct Language: Codable, Hashable {
 }
 
 /// Metadata for a collection of books - common attributes for all books in a collection.
-struct CollectionMetadata: Codable, Hashable {
+struct CollectionMetadata: Codable, Hashable, Identifiable {
+    var id: String { CollectionKey }
     var CollectionName: String = ""
     var CollectionKey: String = ""
     var StartingYear: Int?

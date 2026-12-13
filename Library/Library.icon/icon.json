@@ -15,7 +15,14 @@
         },
         {
           "image-name" : "book.svg",
-          "name" : "book"
+          "name" : "book",
+          "position" : {
+            "scale" : 1,
+            "translation-in-points" : [
+              0,
+              0
+            ]
+          }
         }
       ],
       "position" : {

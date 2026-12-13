@@ -130,7 +130,9 @@ struct Backdrop<Content: View>: View {
                         }
                         adaptiveCardBackground.opacity(0.6)
                     }
+                    #if os(macOS)
                     .ignoresSafeArea()
+                    #endif
                 }
         }
     }
@@ -278,3 +280,85 @@ struct FlowLayout: Layout {
         }
     }
 }
+
+#if os(iOS)
+/// Shared iOS nav-bar toolbar (collection picker, edit toggle, login/logout).
+/// Applied to every view inside the NavigationStack so the controls are
+/// always visible at the top on iPhone.
+struct IOSToolbarModifier: ViewModifier {
+    @Environment(AppModel.self) private var model
+
+    func body(content: Content) -> some View {
+        content
+            .navigationTitle("Brian's Library")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        model.store.selectedCollection = model.router.rootCollection
+                        model.router.showDashboard(model.router.rootCollection)
+                    } label: {
+                        Image(systemName: "book")
+                            .font(.system(size: 18, weight: .bold))
+                    }
+                }
+                if let collections = model.store.libraryMetadata?.collections, !collections.isEmpty {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Menu {
+                            Button("Select a collection") {
+                                model.store.selectedCollection = ""
+                                model.router.showDashboard("")
+                            }
+                            .disabled(model.store.selectedCollection.isEmpty)
+                            ForEach(collections) { coll in
+                                Button(coll.CollectionName) {
+                                    model.store.selectedCollection = coll.CollectionKey
+                                    model.router.showDashboard(coll.CollectionKey)
+                                }
+                            }
+                        } label: {
+                            Label(
+                                model.store.selectedCollection.isEmpty
+                                    ? "Collection"
+                                    : (collections.first { $0.CollectionKey == model.store.selectedCollection }?.CollectionName ?? "Collection"),
+                                systemImage: "folder"
+                            )
+                        }
+                    }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        model.auth.toggleEditing()
+                    } label: {
+                        Image(systemName: model.auth.editMode ? "pencil" : "pencil.slash")
+                            .font(.system(size: 18, weight: .bold))
+                    }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    if model.auth.isAuthenticated {
+                        Button {
+                            Task { await model.signOut() }
+                        } label: {
+                            Image(systemName: "rectangle.portrait.and.arrow.right")
+                                .font(.system(size: 18, weight: .bold))
+                        }
+                    } else {
+                        Button {
+                            Task { await model.signIn() }
+                        } label: {
+                            Image(systemName: "rectangle.portrait.and.arrow.left")
+                                .font(.system(size: 18, weight: .bold))
+                        }
+                    }
+                }
+            }
+    }
+}
+
+extension View {
+    /// Applies the shared iOS toolbar to the view.
+    func iosToolbar() -> some View {
+        modifier(IOSToolbarModifier())
+    }
+}
+#endif

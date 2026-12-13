@@ -44,6 +44,9 @@ struct ViewBookView: View {
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+        #if os(iOS)
+        .iosToolbar()
+        #endif
     }
 
     private func load() async {
@@ -92,6 +95,33 @@ struct ViewBookView: View {
     }
 
     private var headerSection: some View {
+        #if os(iOS)
+        // On iPhone: circle + action buttons on row 1, title on row 2, author on row 3.
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .center, spacing: 8) {
+                bookNumberCircle(book.SeriesNumber)
+                if let alt = bookMetadata.AltSeriesIndex, alt > 0 {
+                    bookNumberCircle(alt)
+                }
+                Spacer()
+                headerActionButtons
+            }
+            HStack(spacing: 4) {
+                Text(bookMetadata.Title ?? book.Title)
+                    .font(.title2)
+                    .foregroundStyle(accentColor)
+                if model.auth.editMode {
+                    Button { model.router.editBook(book) } label: { Image(systemName: "pencil") }
+                        .buttonStyle(.plain)
+                }
+            }
+            Text("by \(bookAuthor(book.Version ?? 0))")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .padding()
+        .background(darkModeAdjusted(headerColor(for: collection), colorScheme), in: RoundedRectangle(cornerRadius: 8))
+        #else
         HStack(alignment: .top) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 bookNumberCircle(book.SeriesNumber)
@@ -114,6 +144,16 @@ struct ViewBookView: View {
                 }
             }
             Spacer()
+            headerActionButtons
+        }
+        .padding()
+        .background(darkModeAdjusted(headerColor(for: collection), colorScheme), in: RoundedRectangle(cornerRadius: 8))
+        #endif
+    }
+
+    /// Link menu + titles/Missing buttons shown on the right of the header.
+    private var headerActionButtons: some View {
+        Group {
             if let coll = store.currentCollectionMetadata, !coll.Urls.isEmpty {
                 Menu {
                     ForEach(coll.Urls, id: \.urlHref) { link in
@@ -130,103 +170,121 @@ struct ViewBookView: View {
                 }
             }
         }
-        .padding()
-        .background(darkModeAdjusted(headerColor(for: collection), colorScheme), in: RoundedRectangle(cornerRadius: 8))
     }
 
     private var detailsSection: some View {
-        HStack(alignment: .top, spacing: 24) {
-            VStack(spacing: 8) {
-                AsyncImage(url: currentPhotoUrl) { phase in
-                    if let image = phase.image {
-                        image.resizable().aspectRatio(contentMode: .fit)
-                    } else {
-                        ProgressView()
-                    }
-                }
-                .frame(maxWidth: 294)
-                HStack(spacing: 16) {
-                    if !book.FlapPhotoUrl.isEmpty || !book.InsidePhotoUrl.isEmpty || !book.BackPhotoUrl.isEmpty {
-                        Button { showPhoto(book.CoverUrl) } label: { Circle().fill(Color.primary.opacity(0.4)).frame(width: 10, height: 10) }
-                            .buttonStyle(.plain)
-                    }
-                    if !book.FlapPhotoUrl.isEmpty {
-                        Button { showPhoto(book.FlapPhotoUrl) } label: { Circle().fill(Color.primary.opacity(0.4)).frame(width: 10, height: 10) }
-                            .buttonStyle(.plain)
-                    }
-                    if !book.InsidePhotoUrl.isEmpty {
-                        Button { showPhoto(book.InsidePhotoUrl) } label: { Circle().fill(Color.primary.opacity(0.4)).frame(width: 10, height: 10) }
-                            .buttonStyle(.plain)
-                    }
-                    if !book.BackPhotoUrl.isEmpty {
-                        Button { showPhoto(book.BackPhotoUrl) } label: { Circle().fill(Color.primary.opacity(0.4)).frame(width: 10, height: 10) }
-                            .buttonStyle(.plain)
-                    }
-                }
+        #if os(iOS)
+        VStack(alignment: .leading, spacing: 24) {
+            HStack(alignment: .top, spacing: 24) {
+                imageColumn
+                firstInfoPanel
             }
-
-            VStack(alignment: .leading, spacing: 8) {
-                Text(store.getCollectionName(book.Collection))
-                    .font(.headline)
-                HStack(spacing: 8) {
-                    if store.isOriginalStory(book, bookMetadata) {
-                        BadgeView(text: "O", color: .indigo)
-                    }
-                    if store.isFirstEdition(book, bookMetadata) {
-                        BadgeView(text: "F", color: .purple)
-                    }
-                }
-                InfoRow(label: "Copyright", value: book.Version.map { String($0) } ?? "")
-                InfoRow(label: "Printed", value: "\(book.PrintYear.map { String($0) } ?? "")\(book.PrintRun ?? "")")
-                Divider()
-                listToRow("Lists To DJ Flap", listToFlapMetadata)
-                listToRow("Lists To Inside", listToInsideMetadata)
-                listToRow("Lists To Back", listToBackMetadata)
-            }
-            .collectionPanel(cardColor)
-
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 12) {
-                    if book.ReplaceBook { Image(systemName: "arrow.2.circlepath") }
-                    if book.DiscardBook { Image(systemName: "trash") }
-                    if book.OnOrder { Image(systemName: "cart") }
-                }
-                if !book.Isbn.isEmpty {
-                    HStack(spacing: 8) {
-                        Text("ISBN:").foregroundStyle(.secondary)
-                        if let url = URL(string: isbnLookupUrl + book.Isbn) {
-                            Link(book.Isbn, destination: url)
-                        } else {
-                            Text(book.Isbn)
-                        }
-                    }
-                }
-                InfoRow(label: "Cover:", value: "\(coverDescription(book.CoverKey)) - \(book.CoverCondition)")
-                if book.HasDustJacket {
-                    InfoRow(label: "Dust Jacket:", value: book.DustJacketCondition)
-                }
-                if !book.Spine.isEmpty {
-                    InfoRow(label: "Spine:", value: spineDescription(book.Spine))
-                }
-                if let artYear = book.DustJacketArtYear {
-                    InfoRow(label: "Art Year:", value: String(artYear))
-                }
-                InfoRow(label: "Endpaper:", value: endpaperDescription(book.Endpaper))
-                if book.ImageCount > 0 {
-                    InfoRow(label: "Images:", value: "\(book.ImageCount) \(book.FrontispieceType)")
-                }
-                if book.Chapters > 0 {
-                    InfoRow(label: "Chapters:", value: String(book.Chapters))
-                }
-                if !book.Notes.isEmpty {
-                    Divider()
-                    Text(book.Notes)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .textSelection(.enabled)
-                }
-            }
-            .collectionPanel(cardColor)
+            secondInfoPanel
         }
+        #else
+        HStack(alignment: .top, spacing: 24) {
+            imageColumn
+            firstInfoPanel
+            secondInfoPanel
+        }
+        #endif
+    }
+
+    private var imageColumn: some View {
+        VStack(spacing: 8) {
+            AsyncImage(url: currentPhotoUrl) { phase in
+                if let image = phase.image {
+                    image.resizable().aspectRatio(contentMode: .fit)
+                } else {
+                    ProgressView()
+                }
+            }
+            .frame(maxWidth: 294)
+            HStack(spacing: 16) {
+                if !book.FlapPhotoUrl.isEmpty || !book.InsidePhotoUrl.isEmpty || !book.BackPhotoUrl.isEmpty {
+                    Button { showPhoto(book.CoverUrl) } label: { Circle().fill(Color.primary.opacity(0.4)).frame(width: 10, height: 10) }
+                        .buttonStyle(.plain)
+                }
+                if !book.FlapPhotoUrl.isEmpty {
+                    Button { showPhoto(book.FlapPhotoUrl) } label: { Circle().fill(Color.primary.opacity(0.4)).frame(width: 10, height: 10) }
+                        .buttonStyle(.plain)
+                }
+                if !book.InsidePhotoUrl.isEmpty {
+                    Button { showPhoto(book.InsidePhotoUrl) } label: { Circle().fill(Color.primary.opacity(0.4)).frame(width: 10, height: 10) }
+                        .buttonStyle(.plain)
+                }
+                if !book.BackPhotoUrl.isEmpty {
+                    Button { showPhoto(book.BackPhotoUrl) } label: { Circle().fill(Color.primary.opacity(0.4)).frame(width: 10, height: 10) }
+                        .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    private var firstInfoPanel: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(store.getCollectionName(book.Collection))
+                .font(.headline)
+            HStack(spacing: 8) {
+                if store.isOriginalStory(book, bookMetadata) {
+                    BadgeView(text: "O", color: .indigo)
+                }
+                if store.isFirstEdition(book, bookMetadata) {
+                    BadgeView(text: "F", color: .purple)
+                }
+            }
+            InfoRow(label: "Copyright", value: book.Version.map { String($0) } ?? "")
+            InfoRow(label: "Printed", value: "\(book.PrintYear.map { String($0) } ?? "")\(book.PrintRun ?? "")")
+            Divider()
+            listToRow("Lists To DJ Flap", listToFlapMetadata)
+            listToRow("Lists To Inside", listToInsideMetadata)
+            listToRow("Lists To Back", listToBackMetadata)
+        }
+        .collectionPanel(cardColor)
+    }
+
+    private var secondInfoPanel: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
+                if book.ReplaceBook { Image(systemName: "arrow.2.circlepath") }
+                if book.DiscardBook { Image(systemName: "trash") }
+                if book.OnOrder { Image(systemName: "cart") }
+            }
+            if !book.Isbn.isEmpty {
+                HStack(spacing: 8) {
+                    Text("ISBN:").foregroundStyle(.secondary)
+                    if let url = URL(string: isbnLookupUrl + book.Isbn) {
+                        Link(book.Isbn, destination: url)
+                    } else {
+                        Text(book.Isbn)
+                    }
+                }
+            }
+            InfoRow(label: "Cover:", value: "\(coverDescription(book.CoverKey)) - \(book.CoverCondition)")
+            if book.HasDustJacket {
+                InfoRow(label: "Dust Jacket:", value: book.DustJacketCondition)
+            }
+            if !book.Spine.isEmpty {
+                InfoRow(label: "Spine:", value: spineDescription(book.Spine))
+            }
+            if let artYear = book.DustJacketArtYear {
+                InfoRow(label: "Art Year:", value: String(artYear))
+            }
+            InfoRow(label: "Endpaper:", value: endpaperDescription(book.Endpaper))
+            if book.ImageCount > 0 {
+                InfoRow(label: "Images:", value: "\(book.ImageCount) \(book.FrontispieceType)")
+            }
+            if book.Chapters > 0 {
+                InfoRow(label: "Chapters:", value: String(book.Chapters))
+            }
+            if !book.Notes.isEmpty {
+                Divider()
+                Text(book.Notes)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+            }
+        }
+        .collectionPanel(cardColor)
     }
 
     private var prevNextSection: some View {

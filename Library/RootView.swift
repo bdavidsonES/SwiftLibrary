@@ -59,7 +59,7 @@ struct RootView: View {
     }
 
     private var mainContent: some View {
-        NavigationStack(path: Binding(
+        let stack = NavigationStack(path: Binding(
             get: { model.router.path },
             set: { model.router.path = $0 }
         )) {
@@ -83,102 +83,108 @@ struct RootView: View {
                     }
                 }
         }
-        // Toolbar is applied at the stack/window-content level so the items
-        // render in the macOS window toolbar (top-right), not just iOS nav bar.
-        .toolbar {
-            ToolbarItem(placement: .navigation) {
+        #if os(macOS)
+        // On macOS the toolbar must be on the NavigationStack itself so it
+        // renders in the window toolbar (top-right).
+        return stack.toolbar { macToolbar }
+        #else
+        return stack
+        #endif
+    }
+
+    #if os(macOS)
+    /// Toolbar content for the macOS window toolbar.
+    @ToolbarContentBuilder
+    private var macToolbar: some ToolbarContent {
+        ToolbarItem(placement: .navigation) {
+            Button {
+                model.store.selectedCollection = model.router.rootCollection
+                model.router.showDashboard(model.router.rootCollection)
+            } label: {
+                Image(systemName: "book")
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundStyle(.primary)
+            }
+            .buttonStyle(.plain)
+            .frame(width: 34, height: 34)
+            .background(
+                Circle()
+                    .fill(Color.secondary.opacity(0.12))
+                    .overlay(Circle().stroke(Color.secondary.opacity(0.45), lineWidth: 1))
+            )
+            .clipShape(Circle())
+            .help("Brian's Library")
+        }
+        if let collections = model.store.libraryMetadata?.collections, !collections.isEmpty {
+            ToolbarItem(placement: .primaryAction) {
+                Picker("Collection", selection: Binding(
+                    get: { model.store.selectedCollection },
+                    set: { newValue in
+                        model.store.selectedCollection = newValue
+                        model.router.showDashboard(newValue)
+                    }
+                )) {
+                    if model.store.selectedCollection.isEmpty {
+                        Text("Select a collection").tag("")
+                    }
+                    ForEach(collections) { coll in
+                        Text(coll.CollectionName).tag(coll.CollectionKey)
+                    }
+                }
+                .pickerStyle(.menu)
+                .frame(maxWidth: 220)
+            }
+        }
+        ToolbarItem(placement: .primaryAction) {
+            Button {
+                model.auth.toggleEditing()
+            } label: {
+                Image(systemName: model.auth.editMode ? "pencil" : "pencil.slash")
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundStyle(.primary)
+            }
+            .buttonStyle(.plain)
+            .frame(width: 34, height: 34)
+            .background(
+                Circle().fill(model.auth.editMode ? Color.green : Color.red)
+            )
+            .clipShape(Circle())
+            .help(model.auth.editMode ? "Editing On" : "Editing Off")
+        }
+        ToolbarSpacer(.fixed, placement: .primaryAction)
+        ToolbarItem(placement: .primaryAction) {
+            if model.auth.isAuthenticated {
                 Button {
-                    model.store.selectedCollection = model.router.rootCollection
-                    model.router.showDashboard(model.router.rootCollection)
+                    Task { await model.signOut() }
                 } label: {
-                    Image(systemName: "book")
+                    Image(systemName: "rectangle.portrait.and.arrow.right")
                         .font(.system(size: 18, weight: .bold))
                         .foregroundStyle(.primary)
                 }
                 .buttonStyle(.plain)
                 .frame(width: 34, height: 34)
                 .background(
-                    Circle()
-                        .fill(Color.secondary.opacity(0.12))
-                        .overlay(Circle().stroke(Color.secondary.opacity(0.45), lineWidth: 1))
+                    Circle().fill(Color.green)
                 )
                 .clipShape(Circle())
-                .help("Brian's Library")
-            }
-            // Each control gets its own ToolbarItem so macOS renders them as
-            // separate buttons instead of one merged segmented control.
-            if let collections = model.store.libraryMetadata?.collections, !collections.isEmpty {
-                ToolbarItem(placement: .primaryAction) {
-                    Picker("Collection", selection: Binding(
-                        get: { model.store.selectedCollection },
-                        set: { newValue in
-                            model.store.selectedCollection = newValue
-                            model.router.showDashboard(newValue)
-                        }
-                    )) {
-                        // Placeholder tag so the initial "" selection is valid
-                        // (otherwise SwiftUI logs "selection is invalid" warnings).
-                        if model.store.selectedCollection.isEmpty {
-                            Text("Select a collection").tag("")
-                        }
-                        ForEach(collections, id: \.CollectionKey) { coll in
-                            Text(coll.CollectionName).tag(coll.CollectionKey)
-                        }
-                    }
-                    .pickerStyle(.menu)
-                    .frame(maxWidth: 220)
-                }
-            }
-            ToolbarItem(placement: .primaryAction) {
+                .help("Log Out")
+            } else {
                 Button {
-                    model.auth.toggleEditing()
+                    Task { await model.signIn() }
                 } label: {
-                    Image(systemName: model.auth.editMode ? "pencil" : "pencil.slash")
+                    Image(systemName: "rectangle.portrait.and.arrow.left")
                         .font(.system(size: 18, weight: .bold))
                         .foregroundStyle(.primary)
                 }
                 .buttonStyle(.plain)
                 .frame(width: 34, height: 34)
                 .background(
-                    Circle().fill(model.auth.editMode ? Color.green : Color.red)
+                    Circle().fill(Color.red)
                 )
                 .clipShape(Circle())
-                .help(model.auth.editMode ? "Editing On" : "Editing Off")
-            }
-            ToolbarSpacer(.fixed, placement: .primaryAction)
-            ToolbarItem(placement: .primaryAction) {
-                if model.auth.isAuthenticated {
-                    Button {
-                        Task { await model.signOut() }
-                    } label: {
-                        Image(systemName: "rectangle.portrait.and.arrow.right")
-                            .font(.system(size: 18, weight: .bold))
-                            .foregroundStyle(.primary)
-                    }
-                    .buttonStyle(.plain)
-                    .frame(width: 34, height: 34)
-                    .background(
-                        Circle().fill(Color.green)
-                    )
-                    .clipShape(Circle())
-                    .help("Log Out")
-                } else {
-                    Button {
-                        Task { await model.signIn() }
-                    } label: {
-                        Image(systemName: "rectangle.portrait.and.arrow.left")
-                            .font(.system(size: 18, weight: .bold))
-                            .foregroundStyle(.primary)
-                    }
-                    .buttonStyle(.plain)
-                    .frame(width: 34, height: 34)
-                    .background(
-                        Circle().fill(Color.red)
-                    )
-                    .clipShape(Circle())
-                    .help("Log In")
-                }
+                .help("Log In")
             }
         }
     }
+    #endif
 }

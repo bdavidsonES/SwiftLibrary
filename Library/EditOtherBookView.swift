@@ -84,6 +84,9 @@ struct EditOtherBookView: View {
         } message: {
             Text(saveError ?? "")
         }
+        #if os(iOS)
+        .iosToolbar()
+        #endif
     }
 
     // MARK: - Form sections
@@ -240,7 +243,35 @@ struct EditOtherBookView: View {
     }
 
     private var actionsSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 20) {
+            #if os(iOS)
+            // On iPhone: Save buttons on row 1, Delete/Cancel on row 2.
+            HStack(spacing: 16) {
+                Button {
+                    pendingReturnToBook = true
+                    trySave(returnToBook: true)
+                } label: {
+                    Label("Save & View Book", systemImage: "bookmark.fill")
+                }
+                .disabled(formIsInvalid || isSaving)
+                Button {
+                    pendingReturnToBook = false
+                    trySave(returnToBook: false)
+                } label: {
+                    Label("Save & View List", systemImage: "list.bullet")
+                }
+                .disabled(formIsInvalid || isSaving)
+            }
+            HStack(spacing: 16) {
+                Button(role: .destructive) {
+                    showDeleteConfirm = true
+                } label: {
+                    Label("Delete", systemImage: "bookmark.slash")
+                }
+                .disabled(deleteIsDisabled)
+                Button { cancel() } label: { Label("Cancel", systemImage: "xmark") }
+            }
+            #else
             HStack(spacing: 16) {
                 Button(role: .destructive) {
                     showDeleteConfirm = true
@@ -265,6 +296,7 @@ struct EditOtherBookView: View {
                 }
                 .disabled(formIsInvalid || isSaving)
             }
+            #endif
             if isSaving {
                 HStack(spacing: 8) { Text("Updating..."); ProgressView().controlSize(.small) }
             }
